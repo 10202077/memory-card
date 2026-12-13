@@ -2,12 +2,18 @@ package com.thy.memorycard.controller;
 
 import com.thy.memorycard.algorithm.Sm2Result;
 import com.thy.memorycard.common.BaseContext;
+import com.thy.memorycard.dto.CardRequest;
 import com.thy.memorycard.dto.ReviewRequest;
 import com.thy.memorycard.service.ReviewService;
+import com.thy.memorycard.vo.CardVO;
+import com.thy.memorycard.vo.DueVO;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
+/** 卡片接口；身份由 UserContextInterceptor 写入 BaseContext，不从前端取。 */
 @RestController
 @RequestMapping("/user/card")
 public class ReviewController {
@@ -17,6 +23,7 @@ public class ReviewController {
         this.reviewService = reviewService;
     }
 
+    /** 复习卡片：q 为空返 400，身份从登录态取。 */
     @PostMapping("/review/{cardId}")
     public Sm2Result review(@PathVariable Long cardId, @RequestBody ReviewRequest request){
         Long userId = BaseContext.getCurrentUserId();
@@ -27,6 +34,20 @@ public class ReviewController {
 
         return reviewService.review(userId,cardId,q);
 
+    }
+
+    /** 今日待复习列表：裸数组，空列表返 []。 */
+    @GetMapping("/due")
+    public List<DueVO> due(){
+        return reviewService.listDue();
+    }
+
+
+    /** 新增卡片，返回完整 CardVO。 */
+    @PostMapping
+    public CardVO add(@RequestBody CardRequest request){
+        Long userId = BaseContext.getCurrentUserId();
+        return reviewService.add(userId,request);
     }
 
 }

@@ -45,6 +45,15 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- springdoc-openapi：Swagger UI + OpenAPI 文档，零配置即用。
+             第三方项目，版本必须自己写。Boot 3.0.x 对应 springdoc 2.0.x~2.1.x（官方兼容矩阵），
+             这里取区间里最新的 2.1.0；启动若报 NoSuchMethodError 就降到 2.0.2 -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>2.1.0</version>
+        </dependency>
+
     </dependencies>
     <dependencyManagement>
         <dependencies>

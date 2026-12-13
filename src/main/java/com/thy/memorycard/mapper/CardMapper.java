@@ -1,21 +1,20 @@
 package com.thy.memorycard.mapper;
 
 import com.thy.memorycard.entity.Card;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.*;
 
 import java.time.LocalDate;
 import java.util.List;
 
 @Mapper
 public interface CardMapper {
+    /** 今日待复习：<= 含逾期（漏一天就再也捞不到）；两键排序防同日卡片顺序跳。 */
     @Select("select id, question, answer, user_id, next_review_date, first_date, review_interval, ease_factor, repetition, subject_id, tags\n" +
-            "FROM card WHERE user_id = #{userId} AND next_review_date <= #{today}")
+            "FROM card WHERE user_id = #{userId} AND next_review_date <= #{today} ORDER BY next_review_date ASC, id ASC")
     List<Card> findDueCards(@Param("userId") Long userId, @Param("today") LocalDate today);
 
 
+    /** 写回 SM-2 算出的新状态；带 user_id 防越权。 */
     @Update("UPDATE card SET " +
             "repetition = #{repetition}, review_interval = #{reviewInterval}, " +
             "ease_factor = #{easeFactor}, next_review_date = #{nextReviewDate} " +
@@ -23,12 +22,21 @@ public interface CardMapper {
     int updateReviewState(Card card);
 
 
-    /**
-     * 根据 id 和 userId 查卡。
-     * 条件带 user_id 防越权；查全部列，Service 要用 SM-2 的四个字段。
-     */
+    /** 按 id + userId 查卡；条件带 user_id 防越权，查全部列供 SM-2 用。 */
     @Select("SELECT id, question, answer, user_id, next_review_date, first_date, " +
             "review_interval, ease_factor, repetition, subject_id, tags FROM card " +
             "WHERE user_id = #{userId} AND id = #{id}")
     Card selectById(@Param("id") Long id, @Param("userId") Long userId);
+
+
+    /** 新增卡片；只回填自增 id，不回填列默认值。 */
+    @Insert("INSERT INTO card (question, answer, user_id, next_review_date, first_date) "
+            + "VALUES (#{question}, #{answer}, #{userId}, #{nextReviewDate}, #{firstDate})")
+    @Options(useGeneratedKeys = true,keyProperty = "id")
+    int insert(Card card);
+
+    /** 按 id 删卡。只给集成测试清理用，业务接口一期没有删卡需求。 */
+    @Delete("DELETE FROM card WHERE id = #{id}")
+    int deleteById(@Param("id") Long id);
+
 }

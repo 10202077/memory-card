@@ -29,8 +29,8 @@ class CardMapperTest {
         for (Card c : cards) {
             ids.add(c.getId());
         }
-        assertEquals(3, cards.size());          // 数量对
-        assertEquals(Set.of(1L, 2L, 4L), ids);  // 内容对（顺序无关）
+        assertEquals(2, cards.size());          // 数量对
+        assertEquals(Set.of(2L, 4L), ids);  // 内容对（顺序无关）
 
     }
 

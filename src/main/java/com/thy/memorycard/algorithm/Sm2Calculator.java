@@ -2,23 +2,7 @@ package com.thy.memorycard.algorithm;
 
 import java.time.LocalDate;
 
-/**
- * SM-2 间隔重复算法：根据本次自评质量分 q，算出卡片的下一次复习状态。
- *
- * <p>规则：
- * <ol>
- *   <li>EF 每次都更新：EF' = EF + (0.1 - (5-q) * (0.08 + (5-q) * 0.02))，下限 1.3</li>
- *   <li>q &lt; 3（没答好）：repetition 清零，间隔重置为 1 天</li>
- *   <li>q &gt;= 3（答好了）：repetition + 1，间隔走三分支 —— 1 天 / 6 天 / round(上次间隔 × EF)</li>
- *   <li>下次复习日 = 今天 + 间隔</li>
- * </ol>
- *
- * <p>EF 变化量速查（代码用公式，这张表方便对账）：
- * <pre>
- * q:     5      4      3      2      1      0
- * EF: +0.10   0.00  -0.14  -0.32  -0.54  -0.80
- * </pre>
- */
+/** SM-2：按本次自评分 q 算下次状态。EF 每次都更新（下限 1.3）；q<3 清零重来，否则间隔走 1/6/round(上次×EF)。 */
 public class Sm2Calculator {
 
     /** EF 下限：再难记的卡，间隔放大倍数也不低于 1.3 */
