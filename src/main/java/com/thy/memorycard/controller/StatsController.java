@@ -4,6 +4,7 @@ import com.thy.memorycard.common.BaseContext;
 import com.thy.memorycard.service.ReviewService;
 import com.thy.memorycard.vo.DailyStatVO;
 import com.thy.memorycard.vo.QualityStatVO;
+import com.thy.memorycard.vo.StreakVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,5 +32,10 @@ public class StatsController {
     @GetMapping("/quality")
     public List<QualityStatVO> qualityStats(){
         return reviewService.qualityStats(BaseContext.getCurrentUserId());
+    }
+
+    @GetMapping("/streak")
+    public StreakVO streak(){
+        return reviewService.streakStats(BaseContext.getCurrentUserId());
     }
 }

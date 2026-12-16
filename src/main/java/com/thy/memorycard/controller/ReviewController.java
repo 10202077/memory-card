@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 
 /** 卡片接口；身份由 UserContextInterceptor 写入 BaseContext，不从前端取。 */
 @RestController
@@ -48,6 +49,13 @@ public class ReviewController {
     public CardVO add(@RequestBody CardRequest request){
         Long userId = BaseContext.getCurrentUserId();
         return reviewService.add(userId,request);
+    }
+
+    /** 删除卡片：成功返回空对象 {}；不存在或不属于当前用户返 404。 */
+    @DeleteMapping("/{cardId}")
+    public Map<String, Object> deleteCard(@PathVariable Long cardId){
+        reviewService.deleteCard(BaseContext.getCurrentUserId(), cardId);
+        return Map.of();
     }
 
 }

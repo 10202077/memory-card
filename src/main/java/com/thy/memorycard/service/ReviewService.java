@@ -8,10 +8,7 @@ import com.thy.memorycard.entity.Card;
 import com.thy.memorycard.entity.ReviewLog;
 import com.thy.memorycard.mapper.CardMapper;
 import com.thy.memorycard.mapper.ReviewLogMapper;
-import com.thy.memorycard.vo.CardVO;
-import com.thy.memorycard.vo.DailyStatVO;
-import com.thy.memorycard.vo.DueVO;
-import com.thy.memorycard.vo.QualityStatVO;
+import com.thy.memorycard.vo.*;
 import org.springframework.beans.BeanUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -157,4 +154,33 @@ public class ReviewService {
     }
 
 
+    /**
+     * 当前连续复习天数
+     * @param userId
+     * @return
+     */
+    public StreakVO streakStats(Long userId){
+        List<LocalDate> dates = reviewLogMapper.streak(userId);
+        int streak = 0;
+        if (!dates.isEmpty() && !dates.get(0).isBefore(LocalDate.now().minusDays(1))) {
+            streak = 1;
+            for (int i = 1; i < dates.size(); i++) {
+                if (!dates.get(i).equals(dates.get(i-1).minusDays(1))) {
+                    break;
+                }
+                streak++;
+            }
+        }
+        StreakVO streakVO = new StreakVO();
+        streakVO.setStreak(streak);
+        return streakVO;
+    }
+
+    /** 删卡：一条 DELETE 同时做完存在+归属校验，rows==0 统一 404；review_log 保留不删。 */
+    public void deleteCard(Long userId, Long cardId) {
+        int rows = cardMapper.deleteByIdAndUserId(cardId, userId);
+        if (rows == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "卡片不存在");
+        }
+    }
 }
