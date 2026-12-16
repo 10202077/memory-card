@@ -12,11 +12,16 @@ public class UserContextInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         String header = request.getHeader("X-User-Id");
+        if (header == null || header.isEmpty()){
+            response.setStatus(401);
+            return false;
+        }
+
         try {
             long id = Long.parseLong(header);
             BaseContext.setCurrentUserId(id);
         } catch (NumberFormatException e) {
-            response.setStatus(401);
+            response.setStatus(400);
             return false;
         }
 

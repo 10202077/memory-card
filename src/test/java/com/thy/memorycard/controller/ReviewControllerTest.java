@@ -132,12 +132,12 @@ class ReviewControllerTest {
         assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode());
     }
 
-    /** 带了 X-User-Id 但不是数字 → 401（当前实现；后续若改成 400，这里要同步改） */
+    /** 带了 X-User-Id 但不是数字 → 400（身份头格式不合法） */
     @Test
-    void 头格式错返回401() {
+    void 头格式错返回400() {
         ResponseEntity<String> resp = get("/user/card/due", "abc");
 
-        assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
     }
 
     // ---------- 三、参数与越权分支 ----------

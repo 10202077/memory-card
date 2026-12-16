@@ -5,31 +5,45 @@ import com.thy.memorycard.algorithm.Sm2Result;
 import com.thy.memorycard.common.BaseContext;
 import com.thy.memorycard.dto.CardRequest;
 import com.thy.memorycard.entity.Card;
+import com.thy.memorycard.entity.ReviewLog;
 import com.thy.memorycard.mapper.CardMapper;
+import com.thy.memorycard.mapper.ReviewLogMapper;
 import com.thy.memorycard.vo.CardVO;
+import com.thy.memorycard.vo.DailyStatVO;
 import com.thy.memorycard.vo.DueVO;
+import com.thy.memorycard.vo.QualityStatVO;
 import org.springframework.beans.BeanUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** 复习业务：查卡 → SM-2 计算 → 写回。 */
+/** 复习业务：查卡 → SM-2 计算 → 写回 → 落日志。 */
 @Service
 public class ReviewService {
 
-    private final CardMapper cardMapper;
+    private static final int MIN_QUALITY = 0;
+    private static final int MAX_QUALITY = 5;
 
-    public ReviewService(CardMapper cardMapper) {
+    private final CardMapper cardMapper;
+    private final ReviewLogMapper reviewLogMapper;
+
+    public ReviewService(CardMapper cardMapper,ReviewLogMapper reviewLogMapper) {
         this.cardMapper = cardMapper;
+        this.reviewLogMapper = reviewLogMapper;
     }
 
     /** 复习一张卡：q 为 0~5 自评分，<3 时 SM-2 清零重来；身份不接受前端传值。 */
+    @Transactional
     public Sm2Result review(Long userId, Long cardId, int q) {
-        if (q < 0 || q > 5) {
+        if (q < MIN_QUALITY || q > MAX_QUALITY) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "评分必须在 0~5 之间");
         }
 
@@ -56,6 +70,18 @@ public class ReviewService {
         if (rows == 0) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "复习状态更新失败");
         }
+
+        // 状态写回成功才记日志，失败路径已在上面抛异常
+        ReviewLog reviewLog = new ReviewLog();
+        reviewLog.setQuality(q);
+        reviewLog.setCardId(cardId);
+        reviewLog.setReviewTime(LocalDateTime.now());
+        reviewLog.setUserId(userId);
+
+        // interval_days 存算法给的下次间隔；实际隔几天由 review_time 在统计里算
+        reviewLog.setIntervalDays(result.interval());
+
+        reviewLogMapper.insert(reviewLog);
 
         return result;
     }
@@ -104,4 +130,31 @@ public class ReviewService {
 
         return cardVO;
     }
+
+    public List<DailyStatVO> dailyStats(Long userId){
+        return reviewLogMapper.dailyStats(userId);
+    }
+
+
+    /** 评分分布：0~5 全量返回，无记录补 0，按评分升序（顺序由循环保证，不用 map 的遍历顺序）。 */
+    public List<QualityStatVO> qualityStats(Long userId){
+        List<QualityStatVO> qualityStatVOS = reviewLogMapper.qualityStats(userId);
+
+        Map<Integer, Long> map = new HashMap<>();
+        for (QualityStatVO qualityStatVO : qualityStatVOS) {
+            map.put(qualityStatVO.getQuality(), qualityStatVO.getCount());
+        }
+
+        List<QualityStatVO> result = new ArrayList<>();
+        for (int i = MIN_QUALITY; i <= MAX_QUALITY; i++) {
+            QualityStatVO qualityStatVO = new QualityStatVO();
+            qualityStatVO.setQuality(i);
+            qualityStatVO.setCount(map.getOrDefault(i, 0L));
+            result.add(qualityStatVO);
+        }
+
+        return result;
+    }
+
+
 }
