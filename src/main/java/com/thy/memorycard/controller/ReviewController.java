@@ -58,4 +58,11 @@ public class ReviewController {
         return Map.of();
     }
 
+    @PutMapping("/{cardId}")
+    public Map<String,Object> updateCard(@PathVariable Long cardId,@RequestBody CardRequest cardRequest){
+        Long userId = BaseContext.getCurrentUserId();
+        reviewService.updateCard(userId,cardId,cardRequest);
+        return Map.of();
+    }
+
 }

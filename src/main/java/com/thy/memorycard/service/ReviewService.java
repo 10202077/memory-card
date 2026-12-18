@@ -183,4 +183,31 @@ public class ReviewService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "卡片不存在");
         }
     }
+
+    /**
+     * 编辑卡片
+     */
+    public void updateCard(Long userId,Long cardId,CardRequest request){
+        String question = request.getQuestion();
+        if (question == null || question.trim().isEmpty()){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"问题不能为空");
+        }
+        LocalDate nextReviewDate = request.getNextReviewDate();
+        if (nextReviewDate != null && nextReviewDate.isBefore(LocalDate.now()) ){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "下次复习日期不能早于今天");
+        }
+
+        Card card = new Card();
+        BeanUtils.copyProperties(request,card);
+        card.setUserId(userId);
+        card.setId(cardId);
+
+        int rows = cardMapper.updateContent(card);
+        if (rows == 0){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"卡片不存在");
+        }
+
+
+
+    }
 }

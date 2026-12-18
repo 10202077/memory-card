@@ -55,4 +55,10 @@ public interface CardMapper {
     @Delete("DELETE FROM card WHERE id = #{id} and user_id = #{userId} ")
     int deleteByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
 
+    /** 改卡内容：answer 传 null 即清空；nextReviewDate 传 null 保持原值；带 user_id 防越权，不动 SM-2 状态与 first_date。 */
+    @Update("UPDATE card SET question = #{question}, answer = #{answer, jdbcType=VARCHAR}, " +
+            "next_review_date = COALESCE(#{nextReviewDate, jdbcType=DATE}, next_review_date) " +
+            "WHERE id = #{id} AND user_id = #{userId}")
+    int updateContent(Card card);
+
 }
