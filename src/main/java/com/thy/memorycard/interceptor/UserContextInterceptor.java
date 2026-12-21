@@ -1,6 +1,8 @@
 package com.thy.memorycard.interceptor;
 
 import com.thy.memorycard.common.BaseContext;
+import com.thy.memorycard.common.JwtUtil;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
@@ -9,29 +11,38 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class UserContextInterceptor implements HandlerInterceptor {
 
+    private final JwtUtil jwtUtil;
+
+    public UserContextInterceptor(JwtUtil jwtUtil) {
+        this.jwtUtil = jwtUtil;
+    }
+
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        String header = request.getHeader("X-User-Id");
-        if (header == null || header.isEmpty()){
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        String header = request.getHeader("Authorization");
+        if (header == null || !header.trim().startsWith("Bearer ")) {
+            response.setStatus(401);
+            return false;
+        }
+
+        String token = header.trim().substring(7);
+        if (token.isEmpty()) {
             response.setStatus(401);
             return false;
         }
 
         try {
-            long id = Long.parseLong(header);
-            BaseContext.setCurrentUserId(id);
-        } catch (NumberFormatException e) {
-            response.setStatus(400);
+            BaseContext.setCurrentUserId(jwtUtil.parseUserId(token));
+        } catch (JwtException | IllegalArgumentException e) {
+            response.setStatus(401);
             return false;
         }
 
-
         return true;
-
     }
 
     @Override
-    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) throws Exception {
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
         BaseContext.removeCurrentUserId();
     }
 }

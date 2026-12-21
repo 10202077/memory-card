@@ -2,6 +2,7 @@ package com.thy.memorycard.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thy.memorycard.common.JwtUtil;
 import com.thy.memorycard.entity.Card;
 import com.thy.memorycard.mapper.CardMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -32,12 +33,15 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p><b>类上故意不加 {@code @Transactional}</b>：HTTP 请求跑在 Tomcat 的工作线程上，
  * 事务不跨线程，这个注解对请求没有任何作用，反而会让人误以为"有回滚保护"。
  *
- * <p><b>唯一会改数据的测试用 id=3</b>（它是 user 1 的卡，但到期日 2026-12-21 在未来，
- * 不在"今日待复习"列表里）—— 所以改它不会影响列表断言，测试之间无顺序依赖。
- * 改完在 {@code @AfterEach} 里还原成原状态，保证可重复运行。
+ * <p><b>唯一会改数据的测试用 id=3</b>（它是 user 1 的卡，到期日 2026-12-21，今天起已到期，
+ * 排在「今日待复习」列表末尾）—— 复习它会把到期日推到未来，{@code @AfterEach} 再还原回
+ * 2026-12-21，所以测试之间无顺序依赖，可重复运行。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReviewControllerTest {
+
+    @Autowired
+    private JwtUtil jwtUtil;
 
     @Autowired
     private TestRestTemplate restTemplate;
@@ -48,7 +52,7 @@ class ReviewControllerTest {
     @Autowired
     private CardMapper cardMapper;
 
-    /** id=3 是一张 user 1 的卡，但到期日 2026-12-21 在未来，不在今日列表里 */
+    /** id=3 是一张 user 1 的卡，到期日 2026-12-21（今天到期，排在今日列表末尾） */
     private static final Long 复习测试用卡ID = 3L;
 
     /**
@@ -75,12 +79,12 @@ class ReviewControllerTest {
     /**
      * 正常复习一张自己的卡 → 200。
      *
-     * <p>用 id=3：它是 user 1 的卡，到期日 2026-12-21（在未来，不在今日列表），
-     * 所以复习它不会影响下面"今日待复习列表"的断言。
+     * <p>用 id=3：它是 user 1 的卡，到期日 2026-12-21（今天到期，在今日列表末尾）；
+     * 复习后到期日被推到未来，{@code @AfterEach} 再还原回 2026-12-21，不影响别的测试。
      */
     @Test
     void 正常复习返回200() {
-        ResponseEntity<String> resp = post("/user/card/review/3", "{\"q\":4}", "1");
+        ResponseEntity<String> resp = post("/user/card/review/3", "{\"q\":4}", 1L);
 
         assertEquals(HttpStatus.OK, resp.getStatusCode());
 
@@ -94,27 +98,29 @@ class ReviewControllerTest {
     /**
      * 今日待复习列表 → 200，返回裸数组，且按 next_review_date ASC, id ASC 排序。
      *
-     * <p>库里 user 1 到期的三张卡（按到期日升序）：
+     * <p>库里 user 1 到期的四张卡（按到期日升序，同日按 id 升序）：
      * <pre>
      *   id=2  next_review_date=2026-12-05
      *   id=4  next_review_date=2026-12-07
      *   id=1  next_review_date=2026-12-10
+     *   id=3  next_review_date=2026-12-21（今天到期：<= 含当天）
      * </pre>
-     * id=3 到期日 2026-12-21（未来）、id=5 属于 user 2，都不该出现。
+     * id=5 属于 user 2，不该出现。
      *
-     * <p>所以返回顺序必须是 [2, 4, 1]。SQL 里少写一个排序键，这个断言就挂。
+     * <p>所以返回顺序必须是 [2, 4, 1, 3]。SQL 里少写一个排序键，这个断言就挂。
      */
     @Test
     void 今日待复习列表返回200且按到期日升序() throws Exception {
-        ResponseEntity<String> resp = get("/user/card/due", "1");
+        ResponseEntity<String> resp = get("/user/card/due", 1L);
 
         assertEquals(HttpStatus.OK, resp.getStatusCode());
 
         JsonNode arr = readTree(resp.getBody());
-        assertEquals(3, arr.size());
+        assertEquals(4, arr.size());
         assertEquals(2L, arr.get(0).get("id").asLong());
         assertEquals(4L, arr.get(1).get("id").asLong());
         assertEquals(1L, arr.get(2).get("id").asLong());
+        assertEquals(3L, arr.get(3).get("id").asLong());
 
         // 契约：返回裸数组，不包 data；且不含内部字段
         assertEquals("2026-12-05", arr.get(0).get("nextReviewDate").asText());
@@ -124,7 +130,7 @@ class ReviewControllerTest {
 
     // ---------- 二、拦截器分支 ----------
 
-    /** 没带 X-User-Id → 401 */
+    /** 没带 Authorization 头 → 401 */
     @Test
     void 不带头返回401() {
         ResponseEntity<String> resp = restTemplate.getForEntity("/user/card/due", String.class);
@@ -132,12 +138,15 @@ class ReviewControllerTest {
         assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode());
     }
 
-    /** 带了 X-User-Id 但不是数字 → 400（身份头格式不合法） */
+    /** Authorization 头里的 token 非法（验签失败）→ 401 */
     @Test
-    void 头格式错返回400() {
-        ResponseEntity<String> resp = get("/user/card/due", "abc");
+    void 头格式错返回401() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("Authorization", "Bearer abc");
 
-        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ResponseEntity<String> exchange = restTemplate.exchange("/user/card/due", HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getStatusCode());
     }
 
     // ---------- 三、参数与越权分支 ----------
@@ -145,7 +154,7 @@ class ReviewControllerTest {
     /** q=9 超出 0~5 → 400 */
     @Test
     void 评分越界返回400() {
-        ResponseEntity<String> resp = post("/user/card/review/1", "{\"q\":9}", "1");
+        ResponseEntity<String> resp = post("/user/card/review/1", "{\"q\":9}", 1L);
 
         assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
     }
@@ -153,7 +162,7 @@ class ReviewControllerTest {
     /** 请求体里没有 q → 400（前端漏传字段） */
     @Test
     void 缺q返回400() {
-        ResponseEntity<String> resp = post("/user/card/review/1", "{}", "1");
+        ResponseEntity<String> resp = post("/user/card/review/1", "{}", 1L);
 
         assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
     }
@@ -161,7 +170,7 @@ class ReviewControllerTest {
     /** 复习别人的卡（id=5 属于 user 2）→ 404 */
     @Test
     void 别人的卡返回404() {
-        ResponseEntity<String> resp = post("/user/card/review/5", "{\"q\":4}", "1");
+        ResponseEntity<String> resp = post("/user/card/review/5", "{\"q\":4}", 1L);
 
         assertEquals(HttpStatus.NOT_FOUND, resp.getStatusCode());
     }
@@ -181,7 +190,7 @@ class ReviewControllerTest {
      */
     @Test
     void 新增卡片返回200() {
-        ResponseEntity<String> resp = post("/user/card", "{\"question\":\"集成测试新建的卡\",\"answer\":\"这是答案\"}", "1");
+        ResponseEntity<String> resp = post("/user/card", "{\"question\":\"集成测试新建的卡\",\"answer\":\"这是答案\"}", 1L);
 
         assertEquals(HttpStatus.OK, resp.getStatusCode());
 
@@ -204,7 +213,7 @@ class ReviewControllerTest {
      */
     @Test
     void 新增卡片问题为空返回400() {
-        ResponseEntity<String> resp = post("/user/card", "{\"question\":\"   \",\"answer\":\"x\"}", "1");
+        ResponseEntity<String> resp = post("/user/card", "{\"question\":\"   \",\"answer\":\"x\"}", 1L);
 
         assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
     }
@@ -226,11 +235,11 @@ class ReviewControllerTest {
      */
     @Test
     void 新增的卡立刻出现在今日待复习列表() {
-        ResponseEntity<String> addResp = post("/user/card", "{\"question\":\"建完就要能练\"}", "1");
+        ResponseEntity<String> addResp = post("/user/card", "{\"question\":\"建完就要能练\"}", 1L);
         assertEquals(HttpStatus.OK, addResp.getStatusCode());
         long newId = readTree(addResp.getBody()).get("id").asLong();
 
-        ResponseEntity<String> listResp = get("/user/card/due", "1");
+        ResponseEntity<String> listResp = get("/user/card/due", 1L);
         JsonNode arr = readTree(listResp.getBody());
 
         boolean found = false;
@@ -247,18 +256,22 @@ class ReviewControllerTest {
 
     // ---------- 工具方法 ----------
 
-    private ResponseEntity<String> get(String path, String userId) {
+    private ResponseEntity<String> get(String path, Long userId) {
         HttpHeaders headers = new HttpHeaders();
         if (userId != null) {
-            headers.set("X-User-Id", userId);
+            headers.set("Authorization", "Bearer " + jwtUtil.generate(userId));
         }
         return restTemplate.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), String.class);
     }
 
-    private ResponseEntity<String> post(String path, String body, String userId) {
+    private ResponseEntity<String> post(String path, String body, Long userId) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("X-User-Id", userId);
+        if (userId != null) {
+            headers.set("Authorization", "Bearer " + jwtUtil.generate(userId));
+        }
+
+
         return restTemplate.exchange(path, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
     }
 
