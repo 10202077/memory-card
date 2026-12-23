@@ -7,6 +7,7 @@ import com.thy.memorycard.dto.CardRequest;
 import com.thy.memorycard.entity.Card;
 import com.thy.memorycard.entity.ReviewLog;
 import com.thy.memorycard.mapper.CardMapper;
+import com.thy.memorycard.mapper.ReminderMapper;
 import com.thy.memorycard.mapper.ReviewLogMapper;
 import com.thy.memorycard.vo.*;
 import org.springframework.beans.BeanUtils;
@@ -31,10 +32,12 @@ public class ReviewService {
 
     private final CardMapper cardMapper;
     private final ReviewLogMapper reviewLogMapper;
+    private final ReminderMapper reminderMapper;
 
-    public ReviewService(CardMapper cardMapper,ReviewLogMapper reviewLogMapper) {
+    public ReviewService(CardMapper cardMapper,ReviewLogMapper reviewLogMapper,ReminderMapper reminderMapper) {
         this.cardMapper = cardMapper;
         this.reviewLogMapper = reviewLogMapper;
+        this.reminderMapper = reminderMapper;
     }
 
     /** 复习一张卡：q 为 0~5 自评分，<3 时 SM-2 清零重来；身份不接受前端传值。 */
@@ -79,6 +82,7 @@ public class ReviewService {
         reviewLog.setIntervalDays(result.interval());
 
         reviewLogMapper.insert(reviewLog);
+        reminderMapper.markReviewed(userId,cardId);
 
         return result;
     }
