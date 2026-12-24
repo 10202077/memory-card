@@ -7,6 +7,7 @@ import com.thy.memorycard.dto.ReviewRequest;
 import com.thy.memorycard.service.ReviewService;
 import com.thy.memorycard.vo.CardVO;
 import com.thy.memorycard.vo.DueVO;
+import com.thy.memorycard.vo.WeakCardVO;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -63,6 +64,11 @@ public class ReviewController {
         Long userId = BaseContext.getCurrentUserId();
         reviewService.updateCard(userId,cardId,cardRequest);
         return Map.of();
+    }
+
+    @GetMapping("/weak")
+    public List<WeakCardVO> weakCards(){
+        return reviewService.weakCards(BaseContext.getCurrentUserId());
     }
 
 }

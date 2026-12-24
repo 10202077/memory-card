@@ -3,6 +3,7 @@ package com.thy.memorycard.mapper;
 import com.thy.memorycard.entity.ReviewLog;
 import com.thy.memorycard.vo.DailyStatVO;
 import com.thy.memorycard.vo.QualityStatVO;
+import com.thy.memorycard.vo.WeakCardVO;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -35,5 +36,16 @@ public interface ReviewLogMapper {
 
     @Select("select DISTINCT date(review_time)  FROM review_log WHERE user_id = #{userId} ORDER BY date(review_time) DESC")
     List<LocalDate> streak(@Param("userId") Long userId);
+
+    @Select("SELECT COUNT(case when r.quality < 3 then 1 END) as recentLowCount,c.id,c.question,c.answer,MAX(CASE WHEN r.rn = 1 THEN r.quality END) AS lastQuality,MAX(CASE WHEN r.rn = 1 THEN r.review_time END) AS lastReviewTime FROM(\n" +
+            "\n" +
+            "\n" +
+            "SELECT id,card_id,review_time,quality,interval_days,user_id,\n" +
+            "ROW_NUMBER() OVER (PARTITION BY card_id ORDER BY review_time DESC,id DESC) AS rn FROM review_log WHERE user_id = #{userId}\n" +
+            "\n" +
+            "\n" +
+            ") r  JOIN card c ON c.id = r.card_id AND c.user_id = r.user_id\n" +
+            " WHERE r.rn <=3 GROUP BY c.id HAVING recentLowCount >= 2 ORDER BY lastReviewTime DESC,c.id DESC")
+    List<WeakCardVO> weakCards(@Param("userId") Long userId);
 
 }

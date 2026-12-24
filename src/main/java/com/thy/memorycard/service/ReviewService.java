@@ -210,8 +210,13 @@ public class ReviewService {
         if (rows == 0){
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"卡片不存在");
         }
+    }
 
+    /**
+     * 薄弱点专项队列
+     */
 
-
+    public List<WeakCardVO> weakCards(Long userId){
+        return reviewLogMapper.weakCards(userId);
     }
 }
