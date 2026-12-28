@@ -11,18 +11,19 @@ public interface CardMapper {
     /**
      * 今日待复习：<= 含逾期（漏一天就再也捞不到）；两键排序防同日卡片顺序跳。
      */
-    @Select("select id, question, answer, user_id, next_review_date, first_date, review_interval, ease_factor, repetition, subject_id, tags\n" +
+    @Select("select id, question, answer, user_id, next_review_date, first_date, review_interval, ease_factor, repetition, subject_id, tags, version\n" +
             "FROM card WHERE user_id = #{userId} AND next_review_date <= #{today} ORDER BY next_review_date ASC, id ASC")
     List<Card> findDueCards(@Param("userId") Long userId, @Param("today") LocalDate today);
 
 
     /**
-     * 写回 SM-2 算出的新状态；带 user_id 防越权。
+     * 写回 SM-2 算出的新状态；带 user_id 防越权；乐观锁：WHERE 比对旧 version，命中则 version + 1。
      */
     @Update("UPDATE card SET " +
             "repetition = #{repetition}, review_interval = #{reviewInterval}, " +
-            "ease_factor = #{easeFactor}, next_review_date = #{nextReviewDate} " +
-            "WHERE id = #{id} AND user_id = #{userId}")
+            "ease_factor = #{easeFactor}, next_review_date = #{nextReviewDate}, " +
+            "version = version + 1 " +
+            "WHERE id = #{id} AND user_id = #{userId} AND version = #{version}")
     int updateReviewState(Card card);
 
 
@@ -30,7 +31,7 @@ public interface CardMapper {
      * 按 id + userId 查卡；条件带 user_id 防越权，查全部列供 SM-2 用。
      */
     @Select("SELECT id, question, answer, user_id, next_review_date, first_date, " +
-            "review_interval, ease_factor, repetition, subject_id, tags FROM card " +
+            "review_interval, ease_factor, repetition, subject_id, tags, version FROM card " +
             "WHERE user_id = #{userId} AND id = #{id}")
     Card selectById(@Param("id") Long id, @Param("userId") Long userId);
 

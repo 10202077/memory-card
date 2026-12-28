@@ -30,11 +30,12 @@ public class ReviewController {
     public Sm2Result review(@PathVariable Long cardId, @RequestBody ReviewRequest request){
         Long userId = BaseContext.getCurrentUserId();
         Integer q = request.getQ();
-        if (q == null){
+        Integer version = request.getVersion();
+        if (q == null || version == null){
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
 
-        return reviewService.review(userId,cardId,q);
+        return reviewService.review(userId,cardId,q,version);
 
     }
 

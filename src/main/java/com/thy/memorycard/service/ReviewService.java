@@ -45,7 +45,7 @@ public class ReviewService {
 
     /** 复习一张卡：q 为 0~5 自评分，<3 时 SM-2 清零重来；身份不接受前端传值。 */
     @Transactional
-    public Sm2Result review(Long userId, Long cardId, int q) {
+    public Sm2Result review(Long userId, Long cardId, int q,Integer version) {
         if (q < MIN_QUALITY || q > MAX_QUALITY) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "评分必须在 0~5 之间");
         }
@@ -67,11 +67,12 @@ public class ReviewService {
         card.setReviewInterval(result.interval());
         card.setEaseFactor(result.easeFactor());
         card.setNextReviewDate(result.nextReviewDate());
+        card.setVersion(version);
 
         int rows = cardMapper.updateReviewState(card);
         // rows=0：并发下已被删/改，与刚读到的状态不一致
         if (rows == 0) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "复习状态更新失败");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "复习状态更新失败");
         }
 
         // 状态写回成功才记日志，失败路径已在上面抛异常

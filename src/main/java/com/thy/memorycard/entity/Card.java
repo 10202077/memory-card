@@ -34,4 +34,7 @@ public class Card {
     private Long subjectId;
 
     private String tags;
+
+    /** 乐观锁版本号：初始 0，每次复习成功 +1；复习时 WHERE 比对客户端带回的旧版本号。 */
+    private Integer version;
 }

@@ -64,9 +64,11 @@ class ReviewControllerTest {
      */
     @AfterEach
     void 还原复习测试用卡() {
+        Card current = cardMapper.selectById(复习测试用卡ID, 1L);
         Card restore = new Card();
         restore.setId(复习测试用卡ID);
         restore.setUserId(1L);
+        restore.setVersion(current.getVersion());
         restore.setRepetition(3);
         restore.setReviewInterval(15);
         restore.setEaseFactor(2.60);
@@ -84,9 +86,12 @@ class ReviewControllerTest {
      */
     @Test
     void 正常复习返回200() {
-        ResponseEntity<String> resp = post("/user/card/review/3", "{\"q\":4}", 1L);
+        Integer version = cardMapper.selectById(复习测试用卡ID, 1L).getVersion();
+        ResponseEntity<String> resp = post("/user/card/review/3", "{\"q\":4,\"version\":" + version + "}", 1L);
 
         assertEquals(HttpStatus.OK, resp.getStatusCode());
+        // 乐观锁：复习成功后 version +1
+        assertEquals(version + 1, cardMapper.selectById(复习测试用卡ID, 1L).getVersion());
 
         // 返回体是 SM-2 的新状态：q=4 → repetition 3→4、EF 不变、间隔 15→39 天
         JsonNode body = readTree(resp.getBody());
@@ -126,6 +131,8 @@ class ReviewControllerTest {
         assertEquals("2026-12-05", arr.get(0).get("nextReviewDate").asText());
         assertFalse(arr.get(0).has("userId"));
         assertFalse(arr.get(0).has("easeFactor"));
+        // 乐观锁：due 列表带 version，复习时原样带回
+        assertTrue(arr.get(0).get("version").isInt());
     }
 
     // ---------- 二、拦截器分支 ----------
@@ -154,7 +161,7 @@ class ReviewControllerTest {
     /** q=9 超出 0~5 → 400 */
     @Test
     void 评分越界返回400() {
-        ResponseEntity<String> resp = post("/user/card/review/1", "{\"q\":9}", 1L);
+        ResponseEntity<String> resp = post("/user/card/review/1", "{\"q\":9,\"version\":0}", 1L);
 
         assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
     }
@@ -162,7 +169,15 @@ class ReviewControllerTest {
     /** 请求体里没有 q → 400（前端漏传字段） */
     @Test
     void 缺q返回400() {
-        ResponseEntity<String> resp = post("/user/card/review/1", "{}", 1L);
+        ResponseEntity<String> resp = post("/user/card/review/1", "{\"version\":0}", 1L);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+    }
+
+    /** 请求体里没有 version → 400（乐观锁版本号必传） */
+    @Test
+    void 缺version返回400() {
+        ResponseEntity<String> resp = post("/user/card/review/1", "{\"q\":4}", 1L);
 
         assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
     }
@@ -170,9 +185,23 @@ class ReviewControllerTest {
     /** 复习别人的卡（id=5 属于 user 2）→ 404 */
     @Test
     void 别人的卡返回404() {
-        ResponseEntity<String> resp = post("/user/card/review/5", "{\"q\":4}", 1L);
+        ResponseEntity<String> resp = post("/user/card/review/5", "{\"q\":4,\"version\":0}", 1L);
 
         assertEquals(HttpStatus.NOT_FOUND, resp.getStatusCode());
+    }
+
+    /** 版本号对不上（旧页面 / 被别的请求改过）→ 409，且不改卡 */
+    @Test
+    void 版本不一致返回409() {
+        Card before = cardMapper.selectById(复习测试用卡ID, 1L);
+        ResponseEntity<String> resp = post("/user/card/review/3",
+                "{\"q\":4,\"version\":" + (before.getVersion() + 1) + "}", 1L);
+
+        assertEquals(HttpStatus.CONFLICT, resp.getStatusCode());
+
+        Card after = cardMapper.selectById(复习测试用卡ID, 1L);
+        assertEquals(before.getVersion(), after.getVersion());
+        assertEquals(before.getRepetition(), after.getRepetition());
     }
 
     // ---------- 四、新增卡片 ----------

@@ -39,6 +39,7 @@ class CardMapperTest {
         Card c = new Card();
         c.setId(1L);
         c.setUserId(1L);
+        c.setVersion(cardMapper.selectById(1L, 1L).getVersion());
         c.setRepetition(2);
         c.setReviewInterval(6);
         c.setEaseFactor(2.6);
@@ -54,6 +55,8 @@ class CardMapperTest {
         Card c = new Card();
         c.setId(5L);
         c.setUserId(1L);
+        // id=5 属于 user 2，版本号按库里现状取（越权由 user_id 拦）
+        c.setVersion(cardMapper.selectById(5L, 2L).getVersion());
         c.setRepetition(2);
         c.setReviewInterval(6);
         c.setEaseFactor(2.6);
