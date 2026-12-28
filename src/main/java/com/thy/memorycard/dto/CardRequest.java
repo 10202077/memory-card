@@ -13,4 +13,5 @@ public class CardRequest {
     private String answer;
     /** 编辑时传：下次复习日期；不传（null）保持原值。 */
     private LocalDate nextReviewDate;
+    private Long subjectId;
 }

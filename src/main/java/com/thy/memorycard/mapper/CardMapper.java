@@ -38,8 +38,8 @@ public interface CardMapper {
     /**
      * 新增卡片；只回填自增 id，不回填列默认值。
      */
-    @Insert("INSERT INTO card (question, answer, user_id, next_review_date, first_date) "
-            + "VALUES (#{question}, #{answer}, #{userId}, #{nextReviewDate}, #{firstDate})")
+    @Insert("INSERT INTO card (question, answer, user_id, next_review_date, first_date, subject_id) "
+            + "VALUES (#{question}, #{answer}, #{userId}, #{nextReviewDate}, #{firstDate}, #{subjectId, jdbcType=BIGINT})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(Card card);
 
@@ -55,9 +55,10 @@ public interface CardMapper {
     @Delete("DELETE FROM card WHERE id = #{id} and user_id = #{userId} ")
     int deleteByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
 
-    /** 改卡内容：answer 传 null 即清空；nextReviewDate 传 null 保持原值；带 user_id 防越权，不动 SM-2 状态与 first_date。 */
+    /** 改卡内容：answer 传 null 即清空；nextReviewDate / subjectId 传 null 保持原值；带 user_id 防越权，不动 SM-2 状态与 first_date。 */
     @Update("UPDATE card SET question = #{question}, answer = #{answer, jdbcType=VARCHAR}, " +
-            "next_review_date = COALESCE(#{nextReviewDate, jdbcType=DATE}, next_review_date) " +
+            "next_review_date = COALESCE(#{nextReviewDate, jdbcType=DATE}, next_review_date), " +
+            "subject_id = COALESCE(#{subjectId, jdbcType=BIGINT}, subject_id) " +
             "WHERE id = #{id} AND user_id = #{userId}")
     int updateContent(Card card);
 

@@ -32,6 +32,10 @@ public interface SubjectMapper {
     @Select("SELECT id, name, user_id FROM subject WHERE id = #{id} AND user_id = #{userId}")
     Subject selectOwnedById(@Param("id") Long id, @Param("userId") Long userId);
 
+    /** 我可用科目：自己的或公共的（user_id = 0）；不存在/不可用 → null。 */
+    @Select("SELECT id, name, user_id FROM subject WHERE id = #{id} AND (user_id = #{userId} OR user_id = 0)")
+    Subject selectUsableById(@Param("id") Long id, @Param("userId") Long userId);
+
     /** 改名：带 user_id 归属约束，rows = 0 表示不是自己的（或不存在）。 */
     @Update("UPDATE subject SET name = #{name} WHERE id = #{id} AND user_id = #{userId}")
     int updateName(@Param("id") Long id, @Param("userId") Long userId, @Param("name") String name);

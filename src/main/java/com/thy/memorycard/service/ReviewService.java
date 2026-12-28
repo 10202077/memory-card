@@ -9,6 +9,7 @@ import com.thy.memorycard.entity.ReviewLog;
 import com.thy.memorycard.mapper.CardMapper;
 import com.thy.memorycard.mapper.ReminderMapper;
 import com.thy.memorycard.mapper.ReviewLogMapper;
+import com.thy.memorycard.mapper.SubjectMapper;
 import com.thy.memorycard.vo.*;
 import org.springframework.beans.BeanUtils;
 import org.springframework.http.HttpStatus;
@@ -33,11 +34,13 @@ public class ReviewService {
     private final CardMapper cardMapper;
     private final ReviewLogMapper reviewLogMapper;
     private final ReminderMapper reminderMapper;
+    private final SubjectMapper subjectMapper;
 
-    public ReviewService(CardMapper cardMapper,ReviewLogMapper reviewLogMapper,ReminderMapper reminderMapper) {
+    public ReviewService(CardMapper cardMapper,ReviewLogMapper reviewLogMapper,ReminderMapper reminderMapper,SubjectMapper subjectMapper) {
         this.cardMapper = cardMapper;
         this.reviewLogMapper = reviewLogMapper;
         this.reminderMapper = reminderMapper;
+        this.subjectMapper = subjectMapper;
     }
 
     /** 复习一张卡：q 为 0~5 自评分，<3 时 SM-2 清零重来；身份不接受前端传值。 */
@@ -108,28 +111,57 @@ public class ReviewService {
 
 
 
-    /** 新增卡片：question 必填；userId 与两个日期服务端填，新卡当天可复习。 */
+    /**
+     * 新增卡片：question 必填；userId 与两个日期服务端填，新卡当天可复习。
+     * @param userId 当前登录用户
+     * @param request 卡片请求体
+     * @return 新增后的完整卡片（含回填 id 与库默认值）
+     */
     public CardVO add(Long userId, CardRequest request){
-        if (request.getQuestion() == null || request.getQuestion().trim().isEmpty()){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"问题不能为空");
-        }
+        String question = normalizeQuestion(request.getQuestion());
+        validateSubject(request.getSubjectId(), userId);
 
+        // 两个日期取同一个 today，避免跨午夜时 firstDate 与 nextReviewDate 差一天
+        LocalDate today = LocalDate.now();
         Card card = new Card();
-        card.setFirstDate(LocalDate.now());
-        card.setNextReviewDate(LocalDate.now());
-        card.setQuestion(request.getQuestion());
+        card.setFirstDate(today);
+        card.setNextReviewDate(today);
+        card.setQuestion(question);
         card.setAnswer(request.getAnswer());
+        card.setSubjectId(request.getSubjectId());
         card.setUserId(userId);
 
         cardMapper.insert(card);
 
         // 插入后必须再查一次：列默认值 MyBatis 不回填，不查则返回值 null 而库里是 0
         card = cardMapper.selectById(card.getId(), userId);
+        // 刚插入却查不到（如并发被删）→ 500，避免 copyProperties 抛 IllegalArgumentException
+        if (card == null){
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "新增卡片失败");
+        }
 
         CardVO cardVO = new CardVO();
         BeanUtils.copyProperties(card, cardVO);
 
         return cardVO;
+    }
+
+    /** 问题校验：空/纯空白 → 400；返回去除首尾空白后的问题，新增与编辑共用。 */
+    private String normalizeQuestion(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "问题不能为空");
+        }
+        return raw.trim();
+    }
+
+    /** 科目校验：传了 id 就必须是自己可用的（自己的或公共的），否则 → 400；不传（null）跳过。 */
+    private void validateSubject(Long subjectId, Long userId) {
+        if (subjectId == null) {
+            return;
+        }
+        if (subjectMapper.selectUsableById(subjectId, userId) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "科目不存在或不可用");
+        }
     }
 
     public List<DailyStatVO> dailyStats(Long userId){
@@ -190,19 +222,22 @@ public class ReviewService {
 
     /**
      * 编辑卡片
+     * @param userId 当前登录用户
+     * @param cardId 卡片 id
+     * @param request 卡片请求体
      */
     public void updateCard(Long userId,Long cardId,CardRequest request){
-        String question = request.getQuestion();
-        if (question == null || question.trim().isEmpty()){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"问题不能为空");
-        }
+        String question = normalizeQuestion(request.getQuestion());
         LocalDate nextReviewDate = request.getNextReviewDate();
         if (nextReviewDate != null && nextReviewDate.isBefore(LocalDate.now()) ){
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "下次复习日期不能早于今天");
         }
+        validateSubject(request.getSubjectId(), userId);
 
         Card card = new Card();
+        // copyProperties 已带出 answer/nextReviewDate/subjectId；question 用 trim 后的结果覆盖
         BeanUtils.copyProperties(request,card);
+        card.setQuestion(question);
         card.setUserId(userId);
         card.setId(cardId);
 
@@ -219,4 +254,6 @@ public class ReviewService {
     public List<WeakCardVO> weakCards(Long userId){
         return reviewLogMapper.weakCards(userId);
     }
+
+
 }
