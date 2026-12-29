@@ -1,9 +1,12 @@
 package com.thy.memorycard.service;
 
+import com.thy.memorycard.event.ReminderGeneratedEvent;
 import com.thy.memorycard.mapper.ReminderMapper;
 import com.thy.memorycard.vo.ReminderVO;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -11,13 +14,20 @@ import java.util.List;
 @Service
 public class ReminderService {
     private final ReminderMapper reminderMapper;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
-    public ReminderService(ReminderMapper reminderMapper){
+    public ReminderService(ReminderMapper reminderMapper,ApplicationEventPublisher applicationEventPublisher){
         this.reminderMapper = reminderMapper;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
+    @Transactional
     public int generateDaily(){
-        return reminderMapper.generateDaily();
+        int rows = reminderMapper.generateDaily();
+        applicationEventPublisher.publishEvent(new ReminderGeneratedEvent());
+
+        return rows;
+
     }
 
     public List<ReminderVO> listToday(Long userId, Integer status) {
