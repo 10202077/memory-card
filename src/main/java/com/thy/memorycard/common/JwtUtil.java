@@ -45,4 +45,15 @@ public class JwtUtil {
                 .getBody();
         return Long.valueOf(claims.getSubject());
     }
+
+    /** 取令牌过期时间戳（毫秒）；验签失败/已过期抛 JwtException（调用方 catch 成 401）。 */
+    public long getExpireAtMillis(String token) {
+        return Jwts.parserBuilder()
+                .setSigningKey(key)
+                .build()
+                .parseClaimsJws(token)
+                .getBody()
+                .getExpiration()
+                .getTime();
+    }
 }
