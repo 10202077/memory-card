@@ -1,6 +1,7 @@
 package com.thy.memorycard.mapper;
 
 import com.thy.memorycard.entity.Card;
+import com.thy.memorycard.vo.ExportCardVO;
 import org.apache.ibatis.annotations.*;
 
 import java.time.LocalDate;
@@ -62,5 +63,14 @@ public interface CardMapper {
             "subject_id = COALESCE(#{subjectId, jdbcType=BIGINT}, subject_id) " +
             "WHERE id = #{id} AND user_id = #{userId}")
     int updateContent(Card card);
+
+    /**
+     * 导出用：当前用户全部卡片 + 科目名（没有科目为 null）；按科目分组排序（未分类最后），组内按 id。
+     */
+    @Select("SELECT c.question, c.answer, s.name AS subjectName, c.next_review_date " +
+            "FROM card c LEFT JOIN subject s ON s.id = c.subject_id " +
+            "WHERE c.user_id = #{userId} " +
+            "ORDER BY s.name IS NULL, s.name, c.id")
+    List<ExportCardVO> selectForExport(@Param("userId") Long userId);
 
 }

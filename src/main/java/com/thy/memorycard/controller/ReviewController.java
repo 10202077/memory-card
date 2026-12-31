@@ -8,10 +8,14 @@ import com.thy.memorycard.service.ReviewService;
 import com.thy.memorycard.vo.CardVO;
 import com.thy.memorycard.vo.DueVO;
 import com.thy.memorycard.vo.WeakCardVO;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -70,6 +74,16 @@ public class ReviewController {
     @GetMapping("/weak")
     public List<WeakCardVO> weakCards(){
         return reviewService.weakCards(BaseContext.getCurrentUserId());
+    }
+
+    /** 导出我的全部卡片为 Markdown（附件下载，UTF-8）。 */
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export() {
+        String md = reviewService.exportMarkdown(BaseContext.getCurrentUserId());
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("text/markdown; charset=UTF-8"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"memory-card-export.md\"")
+                .body(md.getBytes(StandardCharsets.UTF_8));
     }
 
 }

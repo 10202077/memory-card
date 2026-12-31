@@ -256,5 +256,27 @@ public class ReviewService {
         return reviewLogMapper.weakCards(userId);
     }
 
+    /**
+     * 导出当前用户全部卡片为 Markdown：按科目分组，未挂科目的归「未分类」组。
+     */
+    public String exportMarkdown(Long userId) {
+        List<ExportCardVO> cards = cardMapper.selectForExport(userId);
+        StringBuilder sb = new StringBuilder();
+        sb.append("# memory-card 导出\n\n");
+        sb.append("共 ").append(cards.size()).append(" 张卡片\n\n");
+        String current = null;
+        for (ExportCardVO c : cards) {
+            String subject = c.getSubjectName() == null ? "未分类" : c.getSubjectName();
+            if (!subject.equals(current)) {
+                current = subject;
+                sb.append("## ").append(subject).append("\n\n");
+            }
+            sb.append("### ").append(c.getQuestion() == null ? "" : c.getQuestion()).append("\n\n");
+            String answer = c.getAnswer();
+            sb.append(answer == null || answer.isBlank() ? "（暂无答案）" : answer).append("\n\n");
+            sb.append("- 下次复习：").append(c.getNextReviewDate()).append("\n\n");
+        }
+        return sb.toString();
+    }
 
 }
